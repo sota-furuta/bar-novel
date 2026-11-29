@@ -8,8 +8,10 @@
 // スタブの挙動は functions/api/photos.js の契約に合わせる:
 //   POST  /api/auth          → { ok: true }（パスワードは何でも通す）
 //   GET   /api/photos        → { photos: [...] }（メモリ上の状態を返す）
-//   PATCH /api/photos        → 空キャプションは { ok:false, error:"caption_required" }、
-//                              それ以外は状態を更新して { ok:true }。呼び出しは記録する
+//   PATCH /api/photos        → 空キャプションは 400 { ok:false, error:"caption_required" }、
+//                              不明な id は 404 { ok:false, error:"not_found" }（どちらも
+//                              実 API のステータスコードに合わせる）、それ以外は状態を
+//                              更新して { ok:true }。呼び出しは記録する
 //   GET   /api/photo/<id>    → 1x1 の PNG（img の src 用）
 //   GET   /api/contact-count → { open: 0 }
 //   その他の /api/*          → 404
@@ -31,6 +33,11 @@
 //      成功メッセージが出て一覧が表示状態に戻る）
 //   7. 空のまま保存すると「キャプションを入力してください。」が出て編集状態のまま
 //   8. 「キャンセル」で保存せず表示状態へ戻る（PATCH は増えない）
+//
+// 既知の対象外：編集開始時の入力欄フォーカス。admin.html は input.focus() を
+// 一覧への挿入（appendChild）より前に呼ぶため、実際にはフォーカスが移らない
+// 既存の欠陥がある（実測で activeElement は BODY のまま）。直すかどうかは
+// 台帳の低提案として切り分けたため、このテストではフォーカスを主張しない。
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -111,12 +118,12 @@ function serveLocal() {
           state.patchCalls.push(body);
           const caption = String(body.caption ?? "").trim();
           if (!caption) {
-            json(200, { ok: false, error: "caption_required" });
+            json(400, { ok: false, error: "caption_required" });
             return;
           }
           const target = state.photos.find((p) => p.id === body.id);
           if (!target) {
-            json(200, { ok: false, error: "not_found" });
+            json(404, { ok: false, error: "not_found" });
             return;
           }
           target.caption = caption.slice(0, 40);
