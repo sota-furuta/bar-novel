@@ -24,20 +24,20 @@
 //   1. ログインするとメニュー画面が出る
 //   2. 写真画面で写真がキャプション付きで並び、各行に「編集」ボタンがある
 //   3. 「編集」でその行だけが入力欄（現在のキャプション入り）＋保存＋キャンセルに
-//      なり、他の行は表示のまま
+//      なり、他の行は表示のまま。あわせて入力欄にフォーカスが移る
 //   4. 未保存のまま別の行の「編集」を押しても、入力欄は常に1つだけ
 //      （先の行は表示に戻り、未保存の入力は残らない）
 //   5. IME 変換確定の Enter（isComposing=true）では保存されない
 //      （PATCH が飛ばず、編集状態のまま）
-//   6. 通常の Enter で保存される（PATCH の id・キャプションが入力と一致し、
-//      成功メッセージが出て一覧が表示状態に戻る）
+//   6. 通常の Enter で保存される（PATCH の id・キャプション・パスワードが
+//      入力と一致し、成功メッセージが出て一覧が表示状態に戻る）
 //   7. 空のまま保存すると「キャプションを入力してください。」が出て編集状態のまま
 //   8. 「キャンセル」で保存せず表示状態へ戻る（PATCH は増えない）
 //
-// 既知の対象外：編集開始時の入力欄フォーカス。admin.html は input.focus() を
-// 一覧への挿入（appendChild）より前に呼ぶため、実際にはフォーカスが移らない
-// 既存の欠陥がある（実測で activeElement は BODY のまま）。直すかどうかは
-// 台帳の低提案として切り分けたため、このテストではフォーカスを主張しない。
+// 編集開始時のフォーカスはチェック3で主張する。かつて admin.html は
+// input.focus() を一覧への挿入（appendChild）より前に呼んでいたため
+// フォーカスが移らない欠陥があり、台帳の低提案の採用を受けて admin.html
+// 側で挿入後に移した（検証ブランチ。本番への反映はユーザーの確認後）。
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -219,7 +219,7 @@ async function main() {
       assert(await items.nth(1).getByRole("button", { name: "編集" }).count() === 1, "2件目に「編集」ボタンがありません");
     });
 
-    await check("「編集」でその行だけが入力欄＋保存＋キャンセルになり、他の行は表示のまま", async () => {
+    await check("「編集」でその行だけが入力欄＋保存＋キャンセルになり、他の行は表示のまま・フォーカスが移る", async () => {
       await items.nth(0).getByRole("button", { name: "編集" }).click();
       await page.waitForFunction(
         () => document.querySelectorAll("#photoList input[type='text']").length === 1,
@@ -230,6 +230,10 @@ async function main() {
       assert(await items.nth(0).getByRole("button", { name: "保存" }).count() === 1, "「保存」ボタンがありません");
       assert(await items.nth(0).getByRole("button", { name: "キャンセル" }).count() === 1, "「キャンセル」ボタンがありません");
       assert(await items.nth(1).getByRole("button", { name: "編集" }).count() === 1, "2件目が表示状態のままになっていません");
+      await page.waitForFunction(
+        () => document.activeElement === document.querySelector("#photoList input[type='text']"),
+        null, { timeout: 5000 }
+      );
     });
 
     await check("未保存のまま別の行の「編集」を押しても入力欄は常に1つだけ", async () => {
@@ -270,6 +274,7 @@ async function main() {
       const call = state.patchCalls[0];
       assert(call.id === "p2", `PATCH の id が違います: ${call.id}`);
       assert(call.caption === "新しいキャプション", `PATCH のキャプションが違います: ${call.caption}`);
+      assert(call.password === "test-password", "PATCH のボディにログイン時のパスワードが含まれていません");
       assert(await inputCount() === 0, "保存後に編集状態のままになっています");
       const second = await items.nth(1).locator("span").textContent();
       assert(second === "新しいキャプション", `一覧の表示が新しいキャプションになっていません: ${second}`);

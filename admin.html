@@ -529,11 +529,13 @@
             cancelBtn.textContent = "キャンセル";
             cancelBtn.addEventListener("click", () => loadPhotos());
             div.appendChild(img); div.appendChild(input); div.appendChild(saveBtn); div.appendChild(cancelBtn);
-            input.focus();
           } else {
             div.appendChild(img); div.appendChild(span); div.appendChild(editBtn); div.appendChild(btn);
           }
           photoListEl.appendChild(div);
+          // フォーカスは一覧へ挿入した後でないと効かない（未接続の要素への
+          // focus() は無効なため、以前は「編集」を押しても移らなかった）
+          if (p.id === editId) div.querySelector("input").focus();
         });
         if (!photoListEl.children.length) {
           photoListEl.innerHTML = '<p class="note">まだ投稿された写真はありません。</p>';

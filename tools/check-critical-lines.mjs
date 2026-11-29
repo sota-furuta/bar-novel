@@ -56,6 +56,10 @@
 //   確認する。追加漏れがあると実行時に FAIL になる（2026-11-26、
 //   改善提案台帳の採用を受けて追加。発端は「新スクリプトは README
 //   には載ったが CRITICAL_FILES だけ追随が遅れた」追随漏れ）。
+//   あわせて tools/README.md の一覧表にも1行足すこと。下の
+//   「README 一覧表と tools/*.mjs の一致」チェックが、表の載せ漏れ・
+//   消し忘れも機械的に確認する（2026-11-29、改善提案台帳の採用を
+//   受けて追加）。
 
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -203,6 +207,12 @@ const CRITICAL = [
     pattern: 'await recordSuccess(env, request, "/api/auth", true);',
     label: "ログイン成功時の recordSuccess 呼び出し（auth.js）",
     reason: "試行制限の成功時消去はログイン（/api/auth）だけが行う決まり。auth.js 側の呼び出し自体が消えると成功しても失敗カウントが残り続けるため、存続を CRITICAL で見る。呼び出し箇所が auth.js 以外へ広がっていないかは、下の構造ガード（recordSuccess の呼び出し箇所の限定）で別途見る",
+  },
+  {
+    file: "admin.html",
+    pattern: "!ev.isComposing",
+    label: "キャプション編集の Enter 保存の IME 判定（!ev.isComposing）",
+    reason: "変換確定の Enter で保存が走ると、日本語入力の途中で編集が閉じてしまう。挙動は DOM テスト（check-admin-photo-edit）でも見るが、判定の文字列の存続も CRITICAL で固定し、巻き戻しを push 前に落とせるようにする（2026-11-29、改善提案台帳の採用を受けて追加）。本番（main）の admin.html には Enter 保存自体がまだ未反映のため、--for-main では未反映として FAIL になる（昇格時に解消する）",
   },
   {
     file: "tools/check-critical-lines.mjs",
@@ -426,6 +436,34 @@ const evaluateCriticalFilesSet = (actualFiles, listedFiles) => {
   const ok = missing.length === 0 && extra.length === 0 && duplicates.length === 0 && actual.length === listed.length;
   return { actual, listed, missing, extra, duplicates, ok };
 };
+
+// --- README 一覧表と tools/*.mjs の一致 ---
+// 件数・集合ガードは CRITICAL_FILES と実ファイルの対応までで、
+// tools/README.md の一覧表への載せ漏れ（実ファイルはあるのに表に
+// 無い）や消し忘れ（ファイルは消えたのに表に残る）は検知できて
+// いなかった。過去の追随漏れは「README には載ったが他が追随し
+// なかった」形で起きており、逆向きの漏れも同じ仕組みで守る。
+// 判定は純関数 evaluateReadmeToolsSet に寄せ、自己テスト
+// （tools/check-critical-files-guard.mjs）が同じ関数を抽出して
+// 変異ケース（載せ漏れ／消し忘れ／重複行）を固定する
+// （2026-11-29、改善提案台帳の採用を受けて追加）。
+// 表の行は「| <ファイル名>.mjs | 対象 | …」の形で先頭セルが
+// ファイル名そのものになっている行だけを数える（実行例の
+// `node tools/…` 行や本文中の言及は対象にしない）。
+const evaluateReadmeToolsSet = (readmeText, actualFiles) => {
+  const listed = [];
+  for (const line of String(readmeText).split("\n")) {
+    const m = line.match(/^\| ([A-Za-z0-9._-]+\.mjs) \|/);
+    if (m) listed.push(`tools/${m[1]}`);
+  }
+  const actual = [...actualFiles].sort();
+  const sortedListed = [...listed].sort();
+  const duplicates = [...new Set(sortedListed.filter((f, i) => sortedListed.indexOf(f) !== i))];
+  const missing = actual.filter((f) => !sortedListed.includes(f));
+  const extra = sortedListed.filter((f) => !actual.includes(f));
+  const ok = missing.length === 0 && extra.length === 0 && duplicates.length === 0 && actual.length === sortedListed.length;
+  return { actual, listed: sortedListed, missing, extra, duplicates, ok };
+};
 // --for-main では tools/ 自体が対象外のため、このチェックも SKIP。
 if (forMain) {
   console.log("SKIP CRITICAL_FILES と tools/*.mjs の件数・集合の一致（--for-main では対象外）");
@@ -446,6 +484,37 @@ if (forMain) {
     for (const f of result.extra) console.log(`     実ファイルがありません（消し忘れ・改名漏れの疑い）: ${f}`);
     for (const f of result.duplicates) console.log(`     CRITICAL_FILES に重複登録があります: ${f}`);
     console.log("     理由: 新しい tools スクリプトの CRITICAL_FILES への追加漏れを実行時に検知するため。意図した追加・削除なら、実ファイルと CRITICAL_FILES を同じ変更で揃えること");
+  }
+}
+
+// --- README 一覧表と tools/*.mjs の件数・集合の一致 ---
+// --for-main では tools/ 自体が対象外のため、このチェックも SKIP。
+if (forMain) {
+  console.log("SKIP README 一覧表と tools/*.mjs の一致（--for-main では対象外）");
+} else {
+  const toolsDir = join(root, "tools");
+  const actualFiles = existsSync(toolsDir)
+    ? readdirSync(toolsDir, { withFileTypes: true })
+        .filter((e) => e.isFile() && e.name.endsWith(".mjs"))
+        .map((e) => `tools/${e.name}`)
+    : [];
+  const readme = readTarget("tools/README.md");
+  if (readme === null) {
+    failures++;
+    console.log("FAIL README 一覧表と tools/*.mjs の一致: tools/README.md がありません");
+    console.log("     理由: 一覧表自体が消えると、スクリプトの探し方と再実行タイミングの案内が失われる");
+  } else {
+    const result = evaluateReadmeToolsSet(readme, actualFiles);
+    if (result.ok) {
+      console.log(`PASS README 一覧表と tools/*.mjs の件数・集合の一致（${result.actual.length} 件）`);
+    } else {
+      failures++;
+      console.log(`FAIL README 一覧表と tools/*.mjs の件数・集合の一致: 実ファイル ${result.actual.length} 件／README 一覧表 ${result.listed.length} 件`);
+      for (const f of result.missing) console.log(`     README 一覧表にありません（載せ漏れの疑い）: ${f}`);
+      for (const f of result.extra) console.log(`     実ファイルがありません（消し忘れ・改名漏れの疑い）: ${f}`);
+      for (const f of result.duplicates) console.log(`     README 一覧表に行の重複があります: ${f}`);
+      console.log("     理由: 新しい tools スクリプトの README 一覧表への載せ漏れを実行時に検知するため。意図した追加・削除なら、実ファイルと一覧表を同じ変更で揃えること");
+    }
   }
 }
 
