@@ -3,7 +3,7 @@
 BAR NOVEL の検証用スタブテストと巻き戻し検知スクリプトの一覧。リポジトリ直下で
 `node tools/<スクリプト名>.mjs` の形で実行する。全ケース合格なら終了コード 0、
 1件でも失敗したら 1 で終了する。**tools/ は検証専用で、本番（main）へは昇格しない。**
-いずれも Node.js のみで動き、追加の依存や npm install は不要です（ただし smoke-browser.mjs だけは Playwright＋Chromium が要る。詳しくは下の「実ブラウザのスモークテスト」を参照）。
+いずれも Node.js のみで動き、追加の依存や npm install は不要です（ただし smoke-browser.mjs と check-admin-photo-edit.mjs は Playwright＋Chromium が要る。詳しくは下の「実ブラウザのスモークテスト」を参照）。
 
 | スクリプト | 対象 | 再実行するタイミング |
 |---|---|---|
@@ -18,6 +18,7 @@ BAR NOVEL の検証用スタブテストと巻き戻し検知スクリプトの�
 | check-photos-caption.mjs | 写真のキャプション変更 API（PATCH /api/photos）の認証・バリデーション・索引更新 | functions/api/photos.js のキャプション変更を触ったとき |
 | check-geo-consistency.mjs | JSON-LD の geo と地図埋め込み iframe の ll パラメータの一致 | index.html の JSON-LD や地図 iframe の座標を触ったとき |
 | check-icon-logo.mjs | icon-novel.svg に新ロゴの目印（「NOVEL」の文字と地の色 #0c1210）が残っていること（アイコンの片側更新・巻き戻しの検出） | icon-novel.svg／icon-novel.png などアイコンまわりを触ったとき・verification へ push する前 |
+| check-admin-photo-edit.mjs | 管理画面（admin.html）の写真キャプション編集の DOM テスト（編集は1件だけ・Enter 保存・IME 変換確定では保存しない・空エラー・キャンセル。全8チェック）。API はローカル配信側でスタブする | admin.html の写真編集（loadPhotos の編集まわり）を触ったとき。Playwright＋Chromium が要る（下記参照） |
 | smoke-browser.mjs | 実ブラウザのスモークテスト（着地・確認モーダル・ハンバーガーメニュー。全17チェック） | 着地・モーダル・ハンバーガーまわりの script.js や index.html・style.css を触ったとき。Playwright＋Chromium が要る（下記参照） |
 
 実行例：
@@ -34,6 +35,7 @@ node tools/check-auth-guard.mjs
 node tools/check-photos-caption.mjs
 node tools/check-geo-consistency.mjs
 node tools/check-icon-logo.mjs
+node tools/check-admin-photo-edit.mjs
 node tools/smoke-browser.mjs
 ```
 
@@ -54,6 +56,8 @@ SMOKE_URL=https://verification.bar-novel.pages.dev/ node tools/smoke-browser.mjs
 判定に影響しない。Google フォント／地図 iframe の読み込みも同理由で失敗するが、判定には使わない。
 
 SMOKE_URL でプレビューを直接開いたときは本物の API が動くため、ローカル配信時（`/api/*` は 404）とはお知らせ・統計の読み込み結果が変わる。判定には使っていないが、将来チェックを増やすときの前提になる。
+
+check-admin-photo-edit.mjs も同じ Playwright＋Chromium で動き、admin.html をローカル配信で開く。こちらは検証環境に管理画面のパスワードが無いため、`/api/*` を 404 ではなく契約どおりの応答でスタブし（認証・写真一覧・キャプション変更）、PATCH の呼び出しを記録して保存動作まで判定する。対象は写真キャプション編集の DOM 操作のみで、実 API との接続は確認範囲に含まない。
 
 本番（main）側で check-critical-lines.mjs を実行したい場合は、tools/ は
 verification 専用のため main の取得フォルダにはスクリプト自体がない。検証側から

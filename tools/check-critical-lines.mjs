@@ -275,6 +275,11 @@ const CRITICAL_FILES = [
     reason: "icon-novel.svg が旧ロゴへ巻き戻る片側更新を機械検出する手段そのもの。消えると検知できない",
   },
   {
+    file: "tools/check-admin-photo-edit.mjs",
+    label: "管理画面の写真編集 DOM テスト",
+    reason: "写真キャプション編集の DOM 操作（編集は1件だけ・Enter 保存・IME 変換確定では保存しない・空エラー・キャンセル）の退行を実ブラウザで機械検出する手段そのもの。消えると検知できない",
+  },
+  {
     file: "tools/smoke-browser.mjs",
     label: "実ブラウザのスモークテスト",
     reason: "着地・確認モーダル・ハンバーガーメニューの退行を実ブラウザで機械検出する手段そのもの。消えると検知できない",
